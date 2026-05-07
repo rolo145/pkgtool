@@ -10,7 +10,7 @@ export async function loadNpm(): Promise<Package[]> {
   ]);
 
   const listData = NpmListSchema.parse(JSON.parse(listResult.stdout));
-  const outdatedData = NpmOutdatedSchema.parse(JSON.parse(outdatedResult.stdout || '{}'));
+  const outdatedData = NpmOutdatedSchema.parse(JSON.parse(outdatedResult.stdout?.trim() || '{}'));
 
   const outdated = new Map(Object.entries(outdatedData).map(([name, { latest }]) => [name, latest]));
 
