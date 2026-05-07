@@ -4,9 +4,10 @@
   "type": "module",
   "private": true,
   "bin": {
-    "pkgtool": "./src/index.ts"
+    "pkgtool": "./dist/index.js"
   },
   "scripts": {
+    "build": "tsup",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit"
   },
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "tsup": "^8.0.0",
     "tsx": "^4.7.0",
     "typescript": "^5.4.0"
   }

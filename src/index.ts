@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 import chalk from 'chalk';
 import { loadAll } from './loaders/index.js';
 import { mainLoop } from './ui.js';
