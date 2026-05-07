@@ -8,7 +8,15 @@ export interface Package {
   latestVersion?: string;
   manager: ManagerName;
   outdated: boolean;
+  description?: string;
 }
+
+export const BrewInfoSchema = z.array(z.object({
+  name: z.string(),
+  desc: z.string().nullable().optional(),
+  installed: z.array(z.object({ version: z.string() })),
+  outdated: z.boolean(),
+}));
 
 export const BrewOutdatedSchema = z.object({
   formulae: z.array(z.object({

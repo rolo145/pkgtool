@@ -72,6 +72,7 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
         ...visible.map(pkg => ({
           name: formatPackageChoice(pkg),
           value: { kind: 'pkg' as const, pkg },
+          description: pkg.description,
         })),
       ];
 
