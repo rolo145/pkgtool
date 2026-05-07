@@ -9,12 +9,21 @@ export interface Package {
   manager: ManagerName;
   outdated: boolean;
   description?: string;
+  homepage?: string;
+  license?: string;
+  installDate?: string;
 }
 
 export const BrewInfoSchema = z.array(z.object({
   name: z.string(),
   desc: z.string().nullable().optional(),
-  installed: z.array(z.object({ version: z.string() })),
+  homepage: z.string().optional(),
+  license: z.string().nullable().optional(),
+  installed: z.array(z.object({
+    version: z.string(),
+    time: z.number().nullable().optional(),
+    installed_on_request: z.boolean().optional(),
+  })),
   outdated: z.boolean(),
 }));
 

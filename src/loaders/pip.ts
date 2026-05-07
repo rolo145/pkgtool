@@ -12,30 +12,39 @@ export async function loadPip(): Promise<Package[]> {
   const outdatedList = PipOutdatedSchema.parse(JSON.parse(outdatedResult.stdout));
   const outdated = new Map(outdatedList.map(({ name, latest_version }) => [name, latest_version]));
 
-  // Fetch descriptions for all packages in one pip show call
-  const descMap = new Map<string, string>();
+  type PipMeta = { description?: string; homepage?: string; license?: string };
+  const metaMap = new Map<string, PipMeta>();
   if (list.length > 0) {
     try {
       const showResult = await execa('pip3', ['show', ...list.map(p => p.name)]);
       for (const block of showResult.stdout.split(/\n---\n/)) {
         const nameMatch = /^Name:\s*(.+)$/m.exec(block);
+        if (!nameMatch?.[1]) continue;
+        const pkgName = nameMatch[1].trim();
         const summaryMatch = /^Summary:\s*(.+)$/m.exec(block);
-        if (nameMatch?.[1] && summaryMatch?.[1]) {
-          descMap.set(nameMatch[1].trim(), summaryMatch[1].trim());
-        }
+        const homeMatch = /^Home-page:\s*(.+)$/m.exec(block);
+        const licenseMatch = /^License:\s*(.+)$/m.exec(block);
+        metaMap.set(pkgName, {
+          description: summaryMatch?.[1]?.trim(),
+          homepage: homeMatch?.[1]?.trim() || undefined,
+          license: licenseMatch?.[1]?.trim() || undefined,
+        });
       }
-    } catch { /* pip show failed, proceed without descriptions */ }
+    } catch { /* pip show failed, proceed without metadata */ }
   }
 
   return list.map(({ name, version }) => {
     const latestVersion = outdated.get(name);
+    const meta = metaMap.get(name);
     return {
       name,
       version,
       latestVersion,
       manager: 'pip' as const,
       outdated: latestVersion !== undefined,
-      description: descMap.get(name),
+      description: meta?.description,
+      homepage: meta?.homepage,
+      license: meta?.license,
     };
   });
 }

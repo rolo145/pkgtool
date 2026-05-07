@@ -3,6 +3,7 @@ import Table from 'cli-table3';
 import { select, confirm, Separator } from '@inquirer/prompts';
 import { ExitPromptError } from '@inquirer/core';
 import type { Package, ManagerName } from './types.js';
+import { execa } from 'execa';
 import { runRemove, runUpdate } from './actions.js';
 import { loadAll } from './loaders/index.js';
 
@@ -108,16 +109,30 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
 
       // Package selected
       const { pkg } = chosen;
-      const action = await select<'remove' | 'update' | 'back'>({
-        message: `${BADGE[pkg.manager]} ${chalk.bold(pkg.name)} ${pkg.version}`,
+      const detailLines = [
+        `${BADGE[pkg.manager]} ${chalk.bold(pkg.name)}`,
+        `  version:  ${pkg.version}${pkg.latestVersion ? chalk.dim(` → ${pkg.latestVersion}`) : ''}`,
+      ];
+      if (pkg.description) detailLines.push(`  ${chalk.dim(pkg.description)}`);
+      if (pkg.homepage)    detailLines.push(`  homepage: ${chalk.cyan(pkg.homepage)}`);
+      if (pkg.license)     detailLines.push(`  license:  ${chalk.dim(pkg.license)}`);
+      if (pkg.installDate) detailLines.push(`  installed: ${chalk.dim(pkg.installDate)}`);
+      const action = await select<'remove' | 'update' | 'openUrl' | 'back'>({
+        message: detailLines.join('\n'),
         choices: [
-          { name: chalk.red('Remove'), value: 'remove' },
-          { name: chalk.green('Update'), value: 'update' },
-          { name: 'Back', value: 'back' },
+          ...(pkg.homepage ? [{ name: chalk.cyan('Open homepage'), value: 'openUrl' as const }] : []),
+          { name: chalk.red('Remove'), value: 'remove' as const },
+          { name: chalk.green('Update'), value: 'update' as const },
+          { name: 'Back', value: 'back' as const },
         ],
       });
 
       if (action === 'back') continue;
+
+      if (action === 'openUrl') {
+        await execa('open', [pkg.homepage!]);
+        continue;
+      }
 
       const ok = await confirm({
         message: `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} (${pkg.manager})?`,

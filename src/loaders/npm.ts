@@ -18,27 +18,31 @@ export async function loadNpm(): Promise<Package[]> {
 
   const outdated = new Map(Object.entries(outdatedData).map(([name, { latest }]) => [name, latest]));
 
-  // Read descriptions from each package's package.json in global node_modules
-  const descMap = new Map<string, string>();
+  type PkgMeta = { description?: string; homepage?: string; license?: string | { type: string } };
+  const metaMap = new Map<string, PkgMeta>();
   await Promise.all(
     Object.keys(listData.dependencies).map(async (name) => {
       try {
         const raw = await readFile(join(prefix, 'lib', 'node_modules', name, 'package.json'), 'utf8');
-        const pkg = JSON.parse(raw) as { description?: string };
-        if (pkg.description) descMap.set(name, pkg.description);
-      } catch { /* no package.json or no description */ }
+        metaMap.set(name, JSON.parse(raw) as PkgMeta);
+      } catch { /* no package.json */ }
     })
   );
 
   return Object.entries(listData.dependencies).map(([name, { version }]) => {
     const latestVersion = outdated.get(name);
+    const meta = metaMap.get(name);
+    const license = typeof meta?.license === 'string' ? meta.license
+      : meta?.license?.type;
     return {
       name,
       version,
       latestVersion,
       manager: 'npm' as const,
       outdated: latestVersion !== undefined,
-      description: descMap.get(name),
+      description: meta?.description,
+      homepage: meta?.homepage,
+      license,
     };
   });
 }

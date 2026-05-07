@@ -8,6 +8,8 @@ A terminal CLI for auditing and managing globally installed packages across Home
 - Navigate with arrow keys, select with Enter
 - Filter by manager (All / Brew / npm / pip)
 - Toggle outdated-only view
+- Package detail view: description, homepage, license, install date
+- Open package homepage in browser directly from the menu
 - Remove or update any package with confirmation
 - Async parallel loading — one slow manager won't block the others
 - Clean exit on Ctrl+C
@@ -18,6 +20,7 @@ A terminal CLI for auditing and managing globally installed packages across Home
 git clone git@github.com:rolo145/pkgtool.git
 cd pkgtool
 npm install
+npm run build
 npm link
 ```
 
@@ -47,6 +50,21 @@ pkgtool — loading packages...
   [pip]  requests        2.31.0
 ```
 
+Selecting a package shows its detail view:
+
+```
+? [brew] git
+  version:  2.44.0 → 2.45.0
+  Distributed revision control system
+  homepage: https://git-scm.com
+  license:  GPL-2.0-only
+  installed: 1/15/2024
+❯ Open homepage
+  Remove
+  Update
+  Back
+```
+
 ### Keys
 
 | Key | Action |
@@ -57,7 +75,16 @@ pkgtool — loading packages...
 
 ### Actions
 
-Select a package → choose **Remove** or **Update** → confirm with **y** → list reloads automatically.
+Select a package → choose an action:
+
+| Action | Description |
+|--------|-------------|
+| **Open homepage** | Opens the package homepage in your default browser (shown only when a URL is available) |
+| **Remove** | Uninstalls the package (with confirmation) |
+| **Update** | Upgrades to the latest version (with confirmation) |
+| **Back** | Returns to the package list |
+
+After remove or update the list reloads automatically.
 
 ## Requirements
 
@@ -65,7 +92,6 @@ Select a package → choose **Remove** or **Update** → confirm with **y** → 
 - [Homebrew](https://brew.sh)
 - Node.js 18+ with npm
 - Python 3 with pip3
-- [tsx](https://github.com/privatenumber/tsx) (installed automatically via `npm install`)
 
 ## Tech Stack
 
@@ -74,7 +100,7 @@ Select a package → choose **Remove** or **Update** → confirm with **y** → 
 - **cli-table3** — table display
 - **execa** — shell command execution
 - **zod** — JSON validation for package manager output
-- **TypeScript** + **tsx** — type-safe, no compile step needed
+- **TypeScript** + **tsup** — compiled to ESM, no runtime dependency on tsx
 
 ## Uninstall
 

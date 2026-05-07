@@ -17,8 +17,12 @@ export async function loadBrew(): Promise<Package[]> {
     .filter(f => f.installed.length > 0)
     .map(f => {
       // Use last installed version (handles multi-version formulae like ca-certificates)
-      const version = f.installed[f.installed.length - 1]?.version ?? '';
+      const last = f.installed[f.installed.length - 1];
+      const version = last?.version ?? '';
       const latestVersion = outdatedMap.get(f.name);
+      const installDate = last?.time
+        ? new Date(last.time * 1000).toLocaleDateString()
+        : undefined;
       return {
         name: f.name,
         version,
@@ -26,6 +30,9 @@ export async function loadBrew(): Promise<Package[]> {
         manager: 'brew' as const,
         outdated: latestVersion !== undefined,
         description: f.desc ?? undefined,
+        homepage: f.homepage ?? undefined,
+        license: f.license ?? undefined,
+        installDate,
       };
     });
 }
