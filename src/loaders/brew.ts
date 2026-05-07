@@ -21,7 +21,8 @@ function parseBrewOutdated(stdout: string): Map<string, string> {
 
 export async function loadBrew(): Promise<Package[]> {
   const [listResult, outdatedResult] = await Promise.all([
-    execa('brew', ['list', '--versions']),
+    // brew list exits with code 1 on some systems due to a Homebrew Ruby bug, stdout is still valid
+    execa('brew', ['list', '--versions'], { reject: false }),
     execa('brew', ['outdated', '--json']),
   ]);
   const list = parseBrewList(listResult.stdout);
