@@ -1,8 +1,10 @@
 import chalk from 'chalk';
 import Table from 'cli-table3';
 import { select, confirm, Separator } from '@inquirer/prompts';
+import { ExitPromptError } from '@inquirer/core';
 import type { Package, ManagerName } from './types.js';
 import { runRemove, runUpdate } from './actions.js';
+import { loadAll } from './loaders/index.js';
 
 type Filter = 'all' | ManagerName;
 
@@ -49,100 +51,106 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
   let filter: Filter = 'all';
   let outdatedOnly = false;
 
-  while (true) {
-    console.clear();
-    renderHeader(allPackages, filter, outdatedOnly);
+  try {
+    while (true) {
+      console.clear();
+      renderHeader(allPackages, filter, outdatedOnly);
 
-    const visible = applyFilter(allPackages, filter, outdatedOnly);
+      const visible = applyFilter(allPackages, filter, outdatedOnly);
 
-    type ChoiceValue =
-      | { kind: 'pkg'; pkg: Package }
-      | { kind: 'changeFilter' }
-      | { kind: 'toggleOutdated' }
-      | { kind: 'quit' };
+      type ChoiceValue =
+        | { kind: 'pkg'; pkg: Package }
+        | { kind: 'changeFilter' }
+        | { kind: 'toggleOutdated' }
+        | { kind: 'quit' };
 
-    const choices: Array<{ name: string; value: ChoiceValue } | Separator> = [
-      { name: chalk.cyan(`[ Change filter: ${filter} ]`), value: { kind: 'changeFilter' } },
-      { name: chalk.cyan(`[ Outdated only: ${outdatedOnly ? 'on' : 'off'} ]`), value: { kind: 'toggleOutdated' } },
-      { name: chalk.red('[ Quit ]'), value: { kind: 'quit' } },
-      new Separator(),
-      ...visible.map(pkg => ({
-        name: formatPackageChoice(pkg),
-        value: { kind: 'pkg' as const, pkg },
-      })),
-    ];
+      const choices: Array<{ name: string; value: ChoiceValue } | Separator> = [
+        { name: chalk.cyan(`[ Change filter: ${filter} ]`), value: { kind: 'changeFilter' } },
+        { name: chalk.cyan(`[ Outdated only: ${outdatedOnly ? 'on' : 'off'} ]`), value: { kind: 'toggleOutdated' } },
+        { name: chalk.red('[ Quit ]'), value: { kind: 'quit' } },
+        new Separator(),
+        ...visible.map(pkg => ({
+          name: formatPackageChoice(pkg),
+          value: { kind: 'pkg' as const, pkg },
+        })),
+      ];
 
-    if (visible.length === 0) {
-      choices.push({ name: chalk.dim('  (no packages match filter)'), value: { kind: 'quit' } });
-    }
+      if (visible.length === 0) {
+        choices.push(new Separator(chalk.dim('  (no packages match filter)')));
+      }
 
-    const chosen = await select<ChoiceValue>({
-      message: 'Select a package',
-      choices,
-      pageSize: 20,
-    });
+      const chosen = await select<ChoiceValue>({
+        message: 'Select a package',
+        choices,
+        pageSize: 20,
+      });
 
-    if (chosen.kind === 'quit') break;
+      if (chosen.kind === 'quit') break;
 
-    if (chosen.kind === 'changeFilter') {
-      filter = await select<Filter>({
-        message: 'Filter by manager',
+      if (chosen.kind === 'changeFilter') {
+        filter = await select<Filter>({
+          message: 'Filter by manager',
+          choices: [
+            { name: 'All', value: 'all' },
+            { name: chalk.yellow('Brew'), value: 'brew' },
+            { name: chalk.red('npm'), value: 'npm' },
+            { name: chalk.blue('pip'), value: 'pip' },
+          ],
+        });
+        continue;
+      }
+
+      if (chosen.kind === 'toggleOutdated') {
+        outdatedOnly = !outdatedOnly;
+        continue;
+      }
+
+      // Package selected
+      const { pkg } = chosen;
+      const action = await select<'remove' | 'update' | 'back'>({
+        message: `${BADGE[pkg.manager]} ${chalk.bold(pkg.name)} ${pkg.version}`,
         choices: [
-          { name: 'All', value: 'all' },
-          { name: chalk.yellow('Brew'), value: 'brew' },
-          { name: chalk.red('npm'), value: 'npm' },
-          { name: chalk.blue('pip'), value: 'pip' },
+          { name: chalk.red('Remove'), value: 'remove' },
+          { name: chalk.green('Update'), value: 'update' },
+          { name: 'Back', value: 'back' },
         ],
       });
-      continue;
-    }
 
-    if (chosen.kind === 'toggleOutdated') {
-      outdatedOnly = !outdatedOnly;
-      continue;
-    }
+      if (action === 'back') continue;
 
-    // Package selected
-    const { pkg } = chosen;
-    const action = await select<'remove' | 'update' | 'back'>({
-      message: `${BADGE[pkg.manager]} ${chalk.bold(pkg.name)} ${pkg.version}`,
-      choices: [
-        { name: chalk.red('Remove'), value: 'remove' },
-        { name: chalk.green('Update'), value: 'update' },
-        { name: 'Back', value: 'back' },
-      ],
-    });
+      const ok = await confirm({
+        message: `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} (${pkg.manager})?`,
+        default: false,
+      });
 
-    if (action === 'back') continue;
+      if (!ok) continue;
 
-    const ok = await confirm({
-      message: `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} (${pkg.manager})?`,
-      default: false,
-    });
-
-    if (!ok) continue;
-
-    try {
-      console.log(chalk.dim(`Running ${action}...`));
-      if (action === 'remove') {
-        await runRemove(pkg);
-      } else {
-        await runUpdate(pkg);
+      try {
+        console.log(chalk.dim(`Running ${action}...`));
+        if (action === 'remove') {
+          await runRemove(pkg);
+        } else {
+          await runUpdate(pkg);
+        }
+        console.log(chalk.green('✓ Done'));
+        await confirm({ message: 'Press enter to continue', default: true });
+        // Reload packages
+        console.log(chalk.dim('Reloading packages...'));
+        const result = await loadAll();
+        allPackages = result.packages;
+        if (result.errors.length > 0) {
+          for (const err of result.errors) console.error(chalk.red(err));
+        }
+      } catch (err) {
+        console.error(chalk.red(`Error: ${(err as Error).message}`));
+        await confirm({ message: 'Press enter to continue', default: true });
       }
-      console.log(chalk.green('✓ Done'));
-      // Reload packages
-      console.log(chalk.dim('Reloading packages...'));
-      const { loadAll } = await import('./loaders/index.js');
-      const result = await loadAll();
-      allPackages = result.packages;
-      if (result.errors.length > 0) {
-        for (const err of result.errors) console.error(chalk.red(err));
-      }
-    } catch (err) {
-      console.error(chalk.red(`Error: ${(err as Error).message}`));
-      await confirm({ message: 'Press enter to continue', default: true });
     }
+  } catch (err) {
+    if (err instanceof ExitPromptError) {
+      console.log(chalk.dim('Bye.'));
+      return;
+    }
+    throw err;
   }
-
-  console.log(chalk.dim('Bye.'));
 }
