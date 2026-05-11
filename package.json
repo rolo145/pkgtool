@@ -2,7 +2,8 @@
   "name": "pkgtool",
   "version": "0.1.0",
   "type": "module",
-  "private": true,
+  "os": ["darwin"],
+  "engines": { "node": ">=18" },
   "bin": {
     "pkgtool": "./dist/index.js"
   },
