@@ -107,3 +107,7 @@ After remove or update the list reloads automatically.
 ```bash
 npm unlink -g pkgtool
 ```
+
+## License
+
+MIT
