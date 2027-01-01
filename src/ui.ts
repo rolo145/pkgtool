@@ -6,6 +6,7 @@ import type { Package, ManagerName } from './types.js';
 import { execa } from 'execa';
 import { runRemove, runUpdate } from './actions.js';
 import { loadAll } from './loaders/index.js';
+import { describeProblem } from './problems.js';
 
 type Filter = 'all' | ManagerName;
 
@@ -23,7 +24,7 @@ function formatPackageChoice(pkg: Package): string {
   return `${badge} ${name} ${ver} ${update}`;
 }
 
-function renderHeader(packages: Package[], filter: Filter, outdatedOnly: boolean): void {
+function renderHeader(packages: Package[], errors: string[], filter: Filter, outdatedOnly: boolean): void {
   const visible = applyFilter(packages, filter, outdatedOnly);
   const table = new Table({
     head: [chalk.bold('pkgtool'), chalk.bold(`${visible.length} packages`)],
@@ -34,6 +35,8 @@ function renderHeader(packages: Package[], filter: Filter, outdatedOnly: boolean
     `outdated only: ${outdatedOnly ? chalk.green('on') : chalk.dim('off')}`,
   ]);
   console.log(table.toString());
+  // Here and not before the list: the screen is cleared on every pass
+  for (const error of errors) console.log(chalk.red(error));
 }
 
 function applyFilter(packages: Package[], filter: Filter, outdatedOnly: boolean): Package[] {
@@ -43,19 +46,13 @@ function applyFilter(packages: Package[], filter: Filter, outdatedOnly: boolean)
 }
 
 export async function mainLoop(allPackages: Package[], errors: string[]): Promise<void> {
-  if (errors.length > 0) {
-    for (const err of errors) {
-      console.error(chalk.red(`Load error — ${err}`));
-    }
-  }
-
   let filter: Filter = 'all';
   let outdatedOnly = false;
 
   try {
     while (true) {
       console.clear();
-      renderHeader(allPackages, filter, outdatedOnly);
+      renderHeader(allPackages, errors, filter, outdatedOnly);
 
       const visible = applyFilter(allPackages, filter, outdatedOnly);
 
@@ -130,12 +127,17 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
       if (action === 'back') continue;
 
       if (action === 'openUrl') {
-        await execa('open', [pkg.homepage!]);
+        try {
+          await execa('open', [pkg.homepage!]);
+        } catch (err) {
+          console.error(chalk.red(`Could not open the homepage: ${describeProblem(err, 'open')}`));
+          await confirm({ message: 'Press enter to continue', default: true });
+        }
         continue;
       }
 
       const ok = await confirm({
-        message: `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} (${pkg.manager})?`,
+        message: `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} (${pkg.manager}${pkg.isCask ? ' app or font' : ''})?`,
         default: false,
       });
 
@@ -154,9 +156,7 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
         console.log(chalk.dim('Reloading packages...'));
         const result = await loadAll();
         allPackages = result.packages;
-        if (result.errors.length > 0) {
-          for (const err of result.errors) console.error(chalk.red(err));
-        }
+        errors = result.errors;
       } catch (err) {
         console.error(chalk.red(`Error: ${(err as Error).message}`));
         await confirm({ message: 'Press enter to continue', default: true });

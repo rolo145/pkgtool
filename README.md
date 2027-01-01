@@ -4,14 +4,14 @@ A terminal CLI for auditing and managing globally installed packages across Home
 
 ## Features
 
-- Unified list of all globally installed packages from brew, npm, and pip
+- Unified list of all globally installed packages from brew (formulae, apps and fonts, third-party taps included), npm, and pip
 - Navigate with arrow keys, select with Enter
 - Filter by manager (All / Brew / npm / pip)
 - Toggle outdated-only view
 - Package detail view: description, homepage, license, install date
 - Open package homepage in browser directly from the menu
 - Remove or update any package with confirmation
-- Async parallel loading — one slow manager won't block the others
+- Async parallel loading — one failed manager won't block the others, and the reason stays under the header
 - Clean exit on Ctrl+C
 
 ## Install
@@ -86,12 +86,22 @@ Select a package → choose an action:
 
 After remove or update the list reloads automatically.
 
+**pip from Homebrew's Python:** the packages are listed, but pip refuses to remove or update them
+(`externally-managed-environment`). pkgtool says so and does not force it.
+
 ## Requirements
 
 - macOS
 - [Homebrew](https://brew.sh)
 - Node.js 18+ with npm
 - Python 3 with pip3
+
+## Development
+
+```bash
+npm run typecheck
+npm test          # with stand-ins for brew, npm and pip3, nothing real is changed
+```
 
 ## Tech Stack
 
