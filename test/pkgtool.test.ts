@@ -81,6 +81,33 @@ test('when new versions cannot be found out, the packages stay', async () => {
   ]);
 });
 
+test('one odd entry does not hide the rest of its manager', async () => {
+  const info = { name: 'bat', full_name: 'bat', homepage: null, outdated: false, installed: [{ version: '1.0.0' }] };
+  const list = {
+    problems: ['missing: peer@1'],
+    dependencies: { typescript: { version: '5.0.0' }, linked: { resolved: 'file:../linked' }, peer: { required: '1', missing: true } },
+    error: { code: 'ELSPROBLEMS' },
+  };
+  fakes.change('brew', { '"info "*': `echo '${JSON.stringify({ formulae: [info], casks: [] })}'` });
+  fakes.change('npm', { '"list "*': `echo '${JSON.stringify(list)}'; echo "npm error ELSPROBLEMS" >&2; exit 1` });
+  const { packages, errors, find } = await load();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(packages.map(pkg => pkg.name), ['bat', 'typescript', 'linked', 'bare', 'full']);
+  assert.deepEqual([find('bat').homepage, find('linked').version], [undefined, '']);
+});
+
+test('npm list that fails for real is not an empty list', async () => {
+  fakes.change('npm', { '"list "*': NPM_OFFLINE });
+  assert.deepEqual((await load()).errors, ['npm: not loaded (npm error code ENOTFOUND)']);
+});
+
+test('npm outdated that fails without a word is not "all up to date"', async () => {
+  fakes.change('npm', { '"outdated "*': 'echo "npm error crashed" >&2; exit 1' });
+  assert.deepEqual((await load()).errors, ['npm: new versions are unknown (npm error crashed)']);
+  fakes.change('npm', { '"outdated "*': 'exit 0' });
+  assert.deepEqual((await load()).errors, []);
+});
+
 test('remove and update run exactly these commands', async () => {
   const { find } = await load();
   const before = fakes.calls().length;
@@ -89,8 +116,8 @@ test('remove and update run exactly these commands', async () => {
     await runUpdate(find(name));
   }
   assert.deepEqual(fakes.calls().slice(before), [
-    'brew uninstall bat', 'brew upgrade bat',
-    'brew uninstall oven-sh/bun/bun', 'brew upgrade oven-sh/bun/bun',
+    'brew uninstall --formula bat', 'brew upgrade --formula bat',
+    'brew uninstall --formula oven-sh/bun/bun', 'brew upgrade --formula oven-sh/bun/bun',
     'brew uninstall --cask ghostty', 'brew upgrade --cask ghostty',
     'npm uninstall -g typescript', 'npm update -g typescript',
     'pip3 uninstall -y full', 'pip3 install --upgrade full',
@@ -155,4 +182,20 @@ test('a homepage that does not open is said and the tool goes on', { timeout: 20
   assert.equal(code, 0, output);
   assert.match(output, /Could not open the homepage: no browser/);
   assert.equal(fakes.calls().at(-1), 'open https://bat.example');
+});
+
+test('after a failed action the list is loaded again and the error stays', { timeout: 20_000 }, async () => {
+  fakes.change('brew', { '"uninstall "*': 'echo "Error: bat is needed by other" >&2; exit 1' });
+  const { code, output } = await runTool([
+    [LIST, DOWN + DOWN + DOWN + ENTER],
+    ['Open homepage', DOWN + ENTER],
+    ['Remove bat', 'y' + ENTER],
+    ['Press enter', ENTER],
+    [LIST, QUIT],
+  ]);
+  assert.equal(code, 0, output);
+  const calls = fakes.calls();
+  assert.equal(calls.lastIndexOf('brew info --json=v2 --installed') > calls.indexOf('brew uninstall --formula bat'), true);
+  const headers = output.match(/outdated only: off[^]*?Select a package/g) ?? [];
+  assert.match(headers.at(-1)!, /Remove bat failed: Error: bat is needed by other/);
 });

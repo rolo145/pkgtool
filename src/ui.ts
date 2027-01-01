@@ -143,6 +143,7 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
 
       if (!ok) continue;
 
+      let failure: string | undefined;
       try {
         console.log(chalk.dim(`Running ${action}...`));
         if (action === 'remove') {
@@ -151,16 +152,17 @@ export async function mainLoop(allPackages: Package[], errors: string[]): Promis
           await runUpdate(pkg);
         }
         console.log(chalk.green('✓ Done'));
-        await confirm({ message: 'Press enter to continue', default: true });
-        // Reload packages
-        console.log(chalk.dim('Reloading packages...'));
-        const result = await loadAll();
-        allPackages = result.packages;
-        errors = result.errors;
       } catch (err) {
         console.error(chalk.red(`Error: ${(err as Error).message}`));
-        await confirm({ message: 'Press enter to continue', default: true });
+        failure = `${action === 'remove' ? 'Remove' : 'Update'} ${pkg.name} failed: ${describeProblem(err, pkg.manager)}`;
       }
+      await confirm({ message: 'Press enter to continue', default: true });
+
+      // After a failure too: it may have changed something before it stopped
+      console.log(chalk.dim('Reloading packages...'));
+      const result = await loadAll();
+      allPackages = result.packages;
+      errors = failure ? [failure, ...result.errors] : result.errors;
     }
   } catch (err) {
     if (err instanceof ExitPromptError) {

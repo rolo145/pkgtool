@@ -28,7 +28,7 @@ const BrewFormulaSchema = z.object({
   name: z.string(),
   full_name: z.string(),
   desc: z.string().nullable().optional(),
-  homepage: z.string().optional(),
+  homepage: z.string().nullable().optional(),
   license: z.string().nullable().optional(),
   installed: z.array(z.object({
     version: z.string(),
@@ -64,14 +64,15 @@ export const BrewOutdatedSchema = z.object({
 
 export const NpmListSchema = z.object({
   dependencies: z
-    .record(z.string(), z.object({ version: z.string() }))
+    // Without a version: a linked package that has none, or one that is missing
+    .record(z.string(), z.object({ version: z.string().optional(), missing: z.boolean().optional() }))
     .optional()
     .default({}),
 });
 
 export const NpmOutdatedSchema = z.record(
   z.string(),
-  z.object({ current: z.string(), latest: z.string() })
+  z.object({ latest: z.string() })
 );
 
 export const PipListSchema = z.array(

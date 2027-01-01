@@ -5,10 +5,24 @@ import type { LoadedPackages } from '../types.js';
 import { NpmListSchema, NpmOutdatedSchema } from '../types.js';
 import { describeUnknownUpdates, toWebAddress } from '../problems.js';
 
+/** What is installed, by name. */
+async function loadInstalled() {
+  // npm list exits with code 1 when it finds a problem, such as a missing peer dependency, and still lists everything
+  const result = await execa('npm', ['list', '-g', '--depth=0', '--json'], { reject: false });
+  if (result.failed && !result.stdout?.trim()) throw result;
+  const { dependencies } = NpmListSchema.parse(JSON.parse(result.stdout));
+  const installed = Object.entries(dependencies).filter(([, { missing }]) => !missing);
+  // A real failure prints only { error }
+  if (result.failed && installed.length === 0) throw result;
+  return installed.map(([name, { version = '' }]) => ({ name, version }));
+}
+
 /** New versions by name. */
 async function loadOutdated(): Promise<Map<string, string>> {
   // npm outdated exits with code 1 when packages ARE outdated — use reject:false
   const result = await execa('npm', ['outdated', '-g', '--json'], { reject: false });
+  // Nothing new is {}, or nothing at all with exit code 0
+  if (result.failed && !result.stdout?.trim()) throw result;
   const data: unknown = JSON.parse(result.stdout?.trim() || '{}');
   const parsed = NpmOutdatedSchema.safeParse(data);
   // Without a connection it also exits with code 1, and prints { error: { code, summary } }
@@ -17,15 +31,14 @@ async function loadOutdated(): Promise<Map<string, string>> {
 }
 
 export async function loadNpm(): Promise<LoadedPackages> {
-  const [[listResult, prefixResult], [outdatedResult]] = await Promise.all([
+  const [[installed, prefixResult], [outdatedResult]] = await Promise.all([
     Promise.all([
-      execa('npm', ['list', '-g', '--depth=0', '--json']),
+      loadInstalled(),
       execa('npm', ['prefix', '-g']),
     ]),
     Promise.allSettled([loadOutdated()]),
   ]);
 
-  const listData = NpmListSchema.parse(JSON.parse(listResult.stdout));
   const prefix = prefixResult.stdout.trim();
 
   const outdated = outdatedResult.status === 'fulfilled' ? outdatedResult.value : undefined;
@@ -33,7 +46,7 @@ export async function loadNpm(): Promise<LoadedPackages> {
   type PkgMeta = { description?: string; homepage?: string; license?: string | { type: string } };
   const metaMap = new Map<string, PkgMeta>();
   await Promise.all(
-    Object.keys(listData.dependencies).map(async (name) => {
+    installed.map(async ({ name }) => {
       try {
         const raw = await readFile(join(prefix, 'lib', 'node_modules', name, 'package.json'), 'utf8');
         metaMap.set(name, JSON.parse(raw) as PkgMeta);
@@ -41,7 +54,7 @@ export async function loadNpm(): Promise<LoadedPackages> {
     })
   );
 
-  const packages = Object.entries(listData.dependencies).map(([name, { version }]) => {
+  const packages = installed.map(({ name, version }) => {
     const latestVersion = outdated?.get(name);
     const meta = metaMap.get(name);
     const license = typeof meta?.license === 'string' ? meta.license

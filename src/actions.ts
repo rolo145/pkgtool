@@ -16,8 +16,11 @@ async function run([command, ...args]: string[]): Promise<void> {
   }
 }
 
-/** Homebrew's own name for the package: with its tap, and told apart from a formula of the same name. */
-const brewArgs = (pkg: Package) => [...(pkg.isCask ? ['--cask'] : []), pkg.fullName ?? pkg.name];
+/**
+ * Homebrew's own name for the package, with its tap, and always the kind: without it, brew takes
+ * an app of the same name once the formula is gone.
+ */
+const brewArgs = (pkg: Package) => [pkg.isCask ? '--cask' : '--formula', pkg.fullName ?? pkg.name];
 
 export async function runRemove(pkg: Package): Promise<void> {
   const cmds: Record<string, string[]> = {
